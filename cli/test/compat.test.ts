@@ -312,6 +312,23 @@ describe('check-compat CLI argument parsing and execution', () => {
     expect(stderrChunks.join('')).toContain('invalid --contract-id')
   })
 
+  it('exits 2 when --network is not an alias or full passphrase', async () => {
+    const code = await runCheckCompat(
+      {
+        manifest: manifestPath,
+        'contract-id': CONTRACT_A,
+        network: 'testnte',
+      },
+      makeIo(),
+    )
+    expect(code).toBe(2)
+    const stderr = stderrChunks.join('')
+    expect(stderr).toContain('invalid --network value')
+    for (const alias of ['testnet', 'mainnet', 'public', 'futurenet']) {
+      expect(stderr).toContain(alias)
+    }
+  })
+
   it('exits 8 when manifest is malformed or unreadable', async () => {
     const badPath = join(tmpDir, 'bad.json')
     writeFileSync(badPath, '{"not":"a valid manifest"}', 'utf-8')

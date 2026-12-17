@@ -1,4 +1,5 @@
 import { StrKey } from '@stellar/stellar-sdk'
+import { CliUsageError } from './args.js'
 import { parseManifest, type ProofManifest } from './manifest.js'
 import { DEFAULT_NETWORK_PASSPHRASE, resolveNetwork } from './network.js'
 import { redactSensitive } from './logging.js'
@@ -121,7 +122,16 @@ export async function runCheckCompat(
 ): Promise<number> {
   const manifestPath = flags.manifest || flags.m
   const contractId = resolveContractId(flags['contract-id'] || flags.contractId)
-  const network = resolveNetwork(flags.network || DEFAULT_NETWORK_PASSPHRASE)
+  let network: string
+  try {
+    network = resolveNetwork(flags.network || DEFAULT_NETWORK_PASSPHRASE)
+  } catch (err) {
+    if (err instanceof CliUsageError) {
+      io.writeStderr(`harpocrates: ${err.message}\n`)
+      return 2
+    }
+    throw err
+  }
   const outputFormat = flags.output || flags.o || 'text'
 
   if (!manifestPath) {

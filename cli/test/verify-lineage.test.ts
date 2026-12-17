@@ -361,7 +361,7 @@ type FixtureName = 'success' | 'revoked' | 'missing' | 'cycle'
 
 const FAKE_ACTOR = 'GACTORFIXTURE0000000000000000000000000000000000000000000000'
 
-const FICTIVES: Record<FixtureName, LineageTranscriptFixture> = {
+const FIXTURES: Record<FixtureName, LineageTranscriptFixture> = {
   success: {
     name: 'success',
     rootDigest: 'root_digest',
@@ -404,11 +404,11 @@ const FICTIVES: Record<FixtureName, LineageTranscriptFixture> = {
       exitCode: 0,
       rendered: [
         'root_digest (derivative: compose)',
-        '  ├─ mid1_digest (derivative: crop)',
-        '  |   ├─ leaf1_proof (original: valid)',
-        '  |   └─ leaf2_proof (original: valid)',
-        '  └─ mid2_digest (derivative: blur)',
-        '      └─ leaf3_proof (original: valid)',
+        '├── mid1_digest (derivative: crop)',
+        '│   ├── leaf1_proof (original: valid)',
+        '│   └── leaf2_proof (original: valid)',
+        '└── mid2_digest (derivative: blur)',
+        '    └── leaf3_proof (original: valid)',
       ].join('\n'),
     },
   },
@@ -435,8 +435,8 @@ const FICTIVES: Record<FixtureName, LineageTranscriptFixture> = {
       exitCode: 1,
       rendered: [
         'root_digest (derivative: crop)',
-        '  ├─ parent1_proof (original: valid)',
-        '  └─ parent2_proof (original: revoked)',
+        '├── parent1_proof (original: valid)',
+        '└── parent2_proof (original: revoked)',
       ].join('\n'),
     },
   },
@@ -460,7 +460,7 @@ const FICTIVES: Record<FixtureName, LineageTranscriptFixture> = {
       exitCode: 1,
       rendered: [
         'root_digest (derivative: redact)',
-        '  └─ nonexistent_proof (original: missing)',
+        '└── nonexistent_proof (original: missing)',
       ].join('\n'),
     },
   },
@@ -495,15 +495,15 @@ const FICTIVES: Record<FixtureName, LineageTranscriptFixture> = {
       exitCode: 1,
       rendered: [
         'node_a (derivative: crop)',
-        '  └─ node_b (derivative: transcode)',
-        '     └─ [ERROR: cycle detected]',
+        '└── node_b (derivative: transcode)',
+        '    └── node_a (derivative: unknown) [ERROR: cycle detected]',
       ].join('\n'),
     },
   },
 }
 
 function requireFixture(name: FixtureName): LineageTranscriptFixture {
-  const fixture = FICTURES[name]
+  const fixture = FIXTURES[name]
   if (!fixture) throw new Error(`unknown transcript fixture: ${name}`)
   return fixture
 }

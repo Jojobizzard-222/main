@@ -93,15 +93,15 @@ describe('Command: hash', () => {
 
     const expectedHash = createHash('sha256').update(fixtureContent).digest('hex')
 
-    const res = runCli(['hash', '--file', fixturePath])
+    const res = runCli(['hash', '--file', fixturePath, '--output', 'json'])
     expect(res.status).toBe(0)
     expect(res.stderr).toBe('')
 
     const parsed = JSON.parse(res.stdout.trim())
     expect(parsed).toEqual({
       algorithm: 'sha256',
-      input: 'file',
-      hash: expectedHash,
+      digest: expectedHash,
+      bytes: Buffer.byteLength(fixtureContent),
     })
   })
 
@@ -112,10 +112,10 @@ describe('Command: hash', () => {
 
     const expectedHash = createHash('sha256').update(fixtureContent).digest('hex')
 
-    const res = runCli(['hash', '-f', fixturePath])
+    const res = runCli(['hash', '-f', fixturePath, '--output', 'json'])
     expect(res.status).toBe(0)
     const parsed = JSON.parse(res.stdout.trim())
-    expect(parsed.hash).toBe(expectedHash)
+    expect(parsed.digest).toBe(expectedHash)
   })
 
   it('exits 2 on missing --file argument', () => {
@@ -403,6 +403,23 @@ describe('Command: verify --offline', () => {
 
     expect(res.status).toBe(4)
     expect(res.stderr).toContain('harpocrates: network_mismatch')
+  })
+
+  it('exits 2 when --network is not an alias or full passphrase', () => {
+    const res = runCli([
+      'verify',
+      '--manifest',
+      manifestPath,
+      '--contract-id',
+      VALID_CONTRACT_ID,
+      '--network',
+      'testnte',
+      '--offline',
+    ])
+
+    expect(res.status).toBe(2)
+    expect(res.stderr).toContain('harpocrates: invalid --network value "testnte"')
+    expect(res.stderr).toContain('testnet, mainnet, public, futurenet')
   })
 
   it('exits 8 when --contract-id is missing or invalid', () => {

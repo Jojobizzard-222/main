@@ -13,7 +13,7 @@ export type Command =
   | 'verify-bundle'
   | 'compare-trust-policy'
   | 'register'
-  | 'version' main
+  | 'version'
   | 'help'
 
 export interface ParsedArgs {
@@ -136,6 +136,12 @@ const COMMAND_OPTIONS: Record<Exclude<Command, 'help'>, OptionSet> = {
     output: alias('o'),
     debug: toggle,
   },
+  'verify-bundle': {
+    bundle: alias('b'),
+    network: text,
+    output: alias('o'),
+    debug: toggle,
+  },
   register: {
     kind: text,
     'contract-id': text,
@@ -198,6 +204,10 @@ const ENV_DEFAULTS: Partial<Record<Exclude<Command, 'help'>, { keys: string[]; e
     env: '',
   },
   'verify-lineage': {
+    keys: [],
+    env: '',
+  },
+  'verify-bundle': {
     keys: [],
     env: '',
   },

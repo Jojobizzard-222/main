@@ -8,7 +8,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { StrKey } from '@stellar/stellar-sdk'
 import { asHex32 } from './hashing.js'
-import { createProofManifest, parseManifest, serializeManifest } from './manifest.js'
+import { createProofManifest, parseManifest, serializeManifest, MAX_MANIFEST_BYTES } from './manifest.js'
 import { validateMetadata, fileHash, canonicalMetadataHash, type HarpocratesMetadata } from './metadata.js'
 import {
   lookupByVideoHash,
@@ -31,7 +31,7 @@ import {
   serializeC2paExport,
   type C2paExport,
 } from './c2pa.js'
-import { verifyLineageTree, formatLineageTree } from './verify-lineage.js'
+import { verifyLineageTree, formatLineageTree, type LineageTreeResult } from './verify-lineage.js'
 import { parseOfflineBundle, verifyOfflineBundle, formatOfflineBundleReport } from './verify-bundle.js'
 import { runCompareTrustPolicy } from './compare-trust-policy.js'
 import {
@@ -230,37 +230,42 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   const { command, flags } = parsed
   const debugLog = makeDebugLog(flags.debug === 'true' || process.env.HARPOCRATES_DEBUG === '1')
 
-  switch (command) {
-    case 'verify':
-      return await handleVerify(flags, debugLog)
-    case 'status':
-      return await handleStatus(flags, debugLog)
-    case 'check-compat':
-      return await handleCheckCompat(flags, debugLog)
-    case 'manifest':
-      return await handleManifest(flags, debugLog)
-    case 'hash':
-      return await handleHash(flags)
-    case 'verify-receipt':
-      return await handleVerifyReceipt(flags, debugLog)
-    case 'compare-receipt':
-      return await handleCompareReceipt(flags, debugLog)
-    case 'c2pa':
-      return await handleC2pa(flags, debugLog)
-    case 'verify-lineage':
-      return await handleVerifyLineage(flags, debugLog)
-    case 'verify-bundle':
-      return await handleVerifyBundle(flags, debugLog)
-    case 'compare-trust-policy':
-      return await handleCompareTrustPolicy(flags, debugLog)
-    case 'register':
-      return await handleRegister(flags, debugLog)
-    case 'version':
-      return printVersion()
-    case 'help':
-      return printHelp()
-    default:
-      return printUnknownCommand(command)
+  try {
+    switch (command) {
+      case 'verify':
+        return await handleVerify(flags, debugLog)
+      case 'status':
+        return await handleStatus(flags, debugLog)
+      case 'check-compat':
+        return await handleCheckCompat(flags, debugLog)
+      case 'manifest':
+        return await handleManifest(flags, debugLog)
+      case 'hash':
+        return await handleHash(flags)
+      case 'verify-receipt':
+        return await handleVerifyReceipt(flags, debugLog)
+      case 'compare-receipt':
+        return await handleCompareReceipt(flags, debugLog)
+      case 'c2pa':
+        return await handleC2pa(flags, debugLog)
+      case 'verify-lineage':
+        return await handleVerifyLineage(flags, debugLog)
+      case 'verify-bundle':
+        return await handleVerifyBundle(flags, debugLog)
+      case 'compare-trust-policy':
+        return await handleCompareTrustPolicy(flags, debugLog)
+      case 'register':
+        return await handleRegister(flags, debugLog)
+      case 'version':
+        return printVersion()
+      case 'help':
+        return printHelp()
+      default:
+        return printUnknownCommand(command)
+    }
+  } catch (err) {
+    if (err instanceof CliUsageError) exit(EXIT_CODES.USAGE_ERROR, err.message)
+    throw err
   }
 }
 
@@ -894,7 +899,7 @@ Register options:
   --source-hash    32-byte hex source hash (required for source proofs).
   --metadata-hash  32-byte hex metadata hash (required for seal proofs).
   --rpc-url        Stellar RPC URL (default: testnet).
-  --network        Network passphrase (default: testnet).
+  --network        Network: testnet, mainnet, public, futurenet, or a full Stellar passphrase (default: testnet).
   --signer-file    Path to a file containing the signer secret key.
   --dry-run        Simulate only; stop before submitting.
   --output, -o     Output format: "text" (default) or "json".
@@ -906,13 +911,13 @@ Status options:
   --proof-id        32-byte hex proof ID to inspect (required).
   --rpc-url         Stellar RPC URL (default: testnet).
   --source-address  Source address for simulation.
-  --network         Network: testnet, mainnet/public, futurenet, or a full passphrase (default: testnet).
+  --network         Network: testnet, mainnet, public, futurenet, or a full Stellar passphrase (default: testnet).
   --output, -o      Output format: "text" (default) or "json".
 
 Check-compat options:
   --manifest, -m    Path to a proof manifest JSON file (use "-" for stdin; required).
   --contract-id     Selected contract ID on Stellar to compare against (required).
-  --network         Selected network: testnet, mainnet/public, futurenet, or a full passphrase (default: testnet).
+  --network         Selected network: testnet, mainnet, public, futurenet, or a full Stellar passphrase (default: testnet).
   --output, -o      Output format: "text" (default) or "json".
   Performs local metadata inspection only: no signing, no chain writes, and no RPC calls.
 
@@ -921,7 +926,7 @@ Lineage verification options:
   --contract-id    Contract ID on Stellar (required).
   --rpc-url        Stellar RPC URL (default: testnet).
   --source-address Source address for simulation.
-  --network        Network: testnet, mainnet/public, futurenet, or a full passphrase (default: testnet).
+  --network        Network: testnet, mainnet, public, futurenet, or a full Stellar passphrase (default: testnet).
   --output, -o     Output format: "text" (default) or "json".
 
 C2PA export options:
@@ -937,7 +942,7 @@ C2PA export options:
 Verify Receipt options:
   --receipt, -r     Path to signed receipt JSON or QR payload (use "-" for stdin).
   --keys, -k        Path to JSON file mapping key IDs to JWKs.
-  --network         Optional expected network: testnet, mainnet/public, futurenet, or a full passphrase.
+  --network         Optional expected network: testnet, mainnet, public, futurenet, or a full Stellar passphrase.
   --proof-id        Optional expected proof ID.
   --output, -o      Output format: "text" (default) or "json".
 
@@ -952,7 +957,7 @@ Verify options:
   --contract-id     Contract ID on Stellar (required).
   --manifest        Path to a proof manifest JSON file (use "-" for stdin).
   --tx-hash         Transaction hash to verify on-chain.
-  --network         Network: testnet, mainnet/public, futurenet, or a full passphrase (default: testnet).
+  --network         Network: testnet, mainnet, public, futurenet, or a full Stellar passphrase (default: testnet).
   --rpc-url         Stellar RPC URL (default: testnet).
   --source-address  Source address for simulation.
   --output, -o      Output format: "text" (default) or "json".
@@ -964,7 +969,7 @@ Manifest options:
   --tx-hash         Transaction hash from the registration (required).
   --contract-id     Contract ID on Stellar (required).
   --video-hash      32-byte hex video hash (required).
-  --network         Network: testnet, mainnet/public, futurenet, or a full passphrase (default: testnet).
+  --network         Network: testnet, mainnet, public, futurenet, or a full Stellar passphrase (default: testnet).
   --output, -o      File path to write the manifest to (must differ from --input, including symlinks).
   --format          Output format when printing to stdout: "json" (default) or "text".
 

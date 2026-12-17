@@ -96,6 +96,11 @@ export function createProofManifest(input: ManifestInput): ProofManifest {
   if (input.scopeName) manifest.scopeName = input.scopeName
   if (input.selectiveDisclosure) manifest.selectiveDisclosure = input.selectiveDisclosure
   if (input.extensions && Object.keys(input.extensions).length > 0) {
+    for (const key of Object.keys(input.extensions)) {
+      if (!EXTENSION_KEY.test(key)) {
+        throw new Error('manifest contains unsupported required extension')
+      }
+    }
     manifest.extensions = sortKeys(input.extensions)
   }
   return manifest
@@ -177,6 +182,9 @@ export function parseManifest(json: string): ProofManifest {
   for (const key of Object.keys(m)) {
     if (KNOWN_FIELDS.has(key)) continue
     if (EXTENSION_KEY.test(key)) continue
+    if (key === 'requiredExtensions') {
+      throw new Error('manifest contains unsupported required extension')
+    }
     throw new Error('manifest contains unsupported fields')
   }
 

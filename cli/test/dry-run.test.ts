@@ -1,14 +1,7 @@
-import { runDryRun, validateMetadata, validatePayloadSize, computeHash, checkDependencies } from '../src/dry-run';
+import { describe, expect, it } from 'vitest';
+import { runDryRun, validateMetadata, validatePayloadSize, computeHash, checkDependencies } from '../src/dry-run.js';
 
 const MAX_PAYLOAD_SIZE = 1024 * 1024;
-
-// Mock crypto for testing
-jest.mock('crypto', () => ({
-  createHash: jest.fn(() => ({
-    update: jest.fn().mockReturnThis(),
-    digest: jest.fn().mockReturnValue('mock_hash_123')
-  }))
-}));
 
 describe('Dry Run Validation', () => {
   describe('validateMetadata', () => {
@@ -112,13 +105,13 @@ describe('Dry Run Validation', () => {
         payload: 'test payload',
         dependencies: []
       };
-      
+
       const result = runDryRun(input);
       expect(result.status).toBe('success');
       expect(result.privacy_preserved).toBe(true);
       expect(result.interoperable).toBe(true);
       expect(result.safe).toBe(true);
-      expect(result.payload_hash).toBe('mock_hash_123');
+      expect(result.payload_hash).toBe(computeHash('test payload'));
     });
 
     it('should return error for malformed metadata', () => {
@@ -127,8 +120,8 @@ describe('Dry Run Validation', () => {
         payload: 'test payload',
         dependencies: []
       };
-      
-      const result = runDryRun(input);
+
+      const result = runDryRun(input as never);
       expect(result.status).toBe('error');
       expect(result.error_type).toBe('malformed_input');
       expect(result.privacy_preserved).toBe(true);
@@ -144,7 +137,7 @@ describe('Dry Run Validation', () => {
         payload: 'x'.repeat(MAX_PAYLOAD_SIZE + 1),
         dependencies: []
       };
-      
+
       const result = runDryRun(input);
       expect(result.status).toBe('error');
       expect(result.error_type).toBe('oversized_input');
@@ -161,7 +154,7 @@ describe('Dry Run Validation', () => {
         payload: 'test payload',
         dependencies: []
       };
-      
+
       const result = runDryRun(input);
       expect(result.status).toBe('error');
       expect(result.error_type).toBe('unsupported_version');
@@ -178,7 +171,7 @@ describe('Dry Run Validation', () => {
         payload: 'sensitive_data_here',
         dependencies: []
       };
-      
+
       const result = runDryRun(input);
       const resultString = JSON.stringify(result);
       expect(resultString).not.toContain('sensitive_data_here');
