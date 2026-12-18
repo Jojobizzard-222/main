@@ -13,7 +13,7 @@ export type Command =
   | 'verify-bundle'
   | 'compare-trust-policy'
   | 'register'
-  | 'version' main
+  | 'version'
   | 'help'
 
 export interface ParsedArgs {
@@ -155,6 +155,11 @@ const COMMAND_OPTIONS: Record<Exclude<Command, 'help'>, OptionSet> = {
     signerFile: text,
     'dry-run': toggle,
     dryRun: toggle,
+    output: alias('o'),
+    debug: toggle,
+  },
+  'verify-bundle': {
+    bundle: alias('b'),
     output: alias('o'),
     debug: toggle,
   },
