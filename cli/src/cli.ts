@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import { createReadStream } from 'node:fs'
-import { realpath, stat, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { basename, dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { StrKey } from '@stellar/stellar-sdk'
@@ -33,18 +33,24 @@ import {
 } from './c2pa.js'
 import { verifyLineageTree, formatLineageTree, type LineageTreeResult } from './verify-lineage.js'
 import { parseOfflineBundle, verifyOfflineBundle, formatOfflineBundleReport } from './verify-bundle.js'
-import { runCompareTrustPolicy } from './compare-trust-policy.js'
 import {
   compareReceipts,
   formatComparisonResult,
   parseReceiptInput,
   type ReceiptComparisonResult,
 } from './compare-receipt.js'
+import { runCompareTrustPolicy } from './compare-trust-policy.js'
 import { logStructured, redactSensitive } from './logging.js'
 import { createRequire } from 'node:module'
 import { parseCliArgs, CliUsageError, type ParsedArgs } from './args.js'
-import { handleRegister } from './register.js'
 import { DEFAULT_NETWORK_PASSPHRASE, resolveNetwork } from './network.js'
+import {
+  assertDistinctInputOutputPaths,
+  pathsResolveToSameFile,
+  SameInputOutputPathError,
+} from './path-guard.js'
+
+export { pathsResolveToSameFile }
 import { runCheckCompat } from './compat.js'
 
 function getCliVersion(): string {
@@ -78,54 +84,6 @@ export async function readText(
     chunks.push(Buffer.from(chunk))
   }
   return Buffer.concat(chunks).toString('utf-8')
-}
-
-function normalizeForCompare(targetPath: string): string {
-  return process.platform === 'win32' ? targetPath.toLowerCase() : targetPath
-}
-
-async function resolveCanonicalPath(filePath: string): Promise<string> {
-  const absolute = resolve(filePath)
-  try {
-    return await realpath(absolute)
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException | undefined)?.code
-    if (code === 'ENOENT') {
-      try {
-        const parentReal = await realpath(dirname(absolute))
-        return resolve(parentReal, basename(absolute))
-      } catch {
-        return absolute
-      }
-    }
-    return absolute
-  }
-}
-
-export async function pathsResolveToSameFile(inputPath: string, outputPath: string): Promise<boolean> {
-  if (!inputPath || !outputPath || inputPath === '-' || outputPath === '-') {
-    return false
-  }
-
-  const [canonicalInput, canonicalOutput] = await Promise.all([
-    resolveCanonicalPath(inputPath),
-    resolveCanonicalPath(outputPath),
-  ])
-
-  if (normalizeForCompare(canonicalInput) === normalizeForCompare(canonicalOutput)) {
-    return true
-  }
-
-  try {
-    const [inStat, outStat] = await Promise.all([stat(inputPath), stat(outputPath)])
-    if (inStat.dev === outStat.dev && inStat.ino === outStat.ino && inStat.ino !== 0) {
-      return true
-    }
-  } catch {
-    // One or both paths do not exist yet; canonical path comparison above is authoritative.
-  }
-
-  return false
 }
 
 function printJson(data: unknown): void {
@@ -266,6 +224,35 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<void
   } catch (err) {
     if (err instanceof CliUsageError) exit(2, err.message)
     throw err
+  switch (command) {
+    case 'verify':
+      return await handleVerify(flags, debugLog)
+    case 'status':
+      return await handleStatus(flags, debugLog)
+    case 'check-compat':
+      return await handleCheckCompat(flags, debugLog)
+    case 'manifest':
+      return await handleManifest(flags, debugLog)
+    case 'hash':
+      return await handleHash(flags)
+    case 'verify-receipt':
+      return await handleVerifyReceipt(flags, debugLog)
+    case 'compare-receipt':
+      return await handleCompareReceipt(flags, debugLog)
+    case 'c2pa':
+      return await handleC2pa(flags, debugLog)
+    case 'verify-lineage':
+      return await handleVerifyLineage(flags, debugLog)
+    case 'verify-bundle':
+      return await handleVerifyBundle(flags, debugLog)
+    case 'version':
+      return printVersion()
+    case 'compare-trust-policy':
+      return await handleCompareTrustPolicy(flags, debugLog)
+    case 'help':
+      return printHelp()
+    default:
+      return printUnknownCommand(command)
   }
 }
 
@@ -360,8 +347,11 @@ async function handleManifest(flags: Record<string, string>, debugLog: (event: R
     exit(2, '--input is required for manifest creation')
   }
 
-  if (outputPath && (await pathsResolveToSameFile(inputPath, outputPath))) {
-    exit(2, '--output must not resolve to the same file as --input')
+  try {
+    await assertDistinctInputOutputPaths([{ flag: '--input', path: inputPath }], outputPath)
+  } catch (err) {
+    if (err instanceof SameInputOutputPathError) exit(2, err.message)
+    throw err
   }
 
   let metadata: HarpocratesMetadata
@@ -610,11 +600,17 @@ async function handleC2pa(flags: Record<string, string>, debugLog: (event: Recor
     exit(2, '--manifest is required for c2pa export')
   }
 
-  if (outputPath && (await pathsResolveToSameFile(inputPath, outputPath))) {
-    exit(2, '--output must not resolve to the same file as --manifest')
-  }
-  if (outputPath && receiptPath && (await pathsResolveToSameFile(receiptPath, outputPath))) {
-    exit(2, '--output must not resolve to the same file as --receipt')
+  try {
+    await assertDistinctInputOutputPaths(
+      [
+        { flag: '--manifest', path: inputPath },
+        { flag: '--receipt', path: receiptPath },
+      ],
+      outputPath,
+    )
+  } catch (err) {
+    if (err instanceof SameInputOutputPathError) exit(2, err.message)
+    throw err
   }
 
   let manifest: ReturnType<typeof parseManifest>
@@ -878,15 +874,14 @@ Commands:
   status         Report the on-chain lifecycle status of a proof by proof ID.
   check-compat   Compare bundle metadata against selected network and contract config.
   verify-lineage Verify a derivative's full lineage back to registered originals.
-  register       Register a source or seal proof using a local signing key.
   manifest       Create a proof manifest from metadata.
   hash           Compute the SHA-256 hash of a file.
   verify-receipt Verify an offline signed receipt.
   verify-bundle  Verify receipts, manifests and a trust snapshot from a local
                  bundle offline; online-only checks are reported as unavailable.
+  compare-receipt Compare two verification receipts and report canonical statement and trust differences.
   compare-trust-policy  Evaluate two trust-policy files against identical bundle
                  evidence and show which trust decisions changed between them.
-  compare-receipt Compare two verification receipts and report canonical statement and trust differences.
   c2pa           Export C2PA authenticity assertions from a proof manifest.
   version        Print the CLI version.
   help           Show this help message.
@@ -996,7 +991,6 @@ Compare-trust-policy options:
 
 Environment variables:
   HARPOCRATES_SOURCE_ADDRESS   Source address for Stellar simulation.
-  HARPOCRATES_SIGNER_SECRET    Signer secret key for the register command.
   HARPOCRATES_DEBUG            Equivalent to --debug.
 
 Debugging:
